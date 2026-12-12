@@ -1,40 +1,44 @@
 <div class="layout fdh-layout">
-  {% for day in days limit:1 %}
-    <div class="fdh-header">
-      <span class="label fdh-day {% if day.is_today %}fdh-today{% endif %}">{{ day.label }}</span>
-    </div>
+  <div class="columns fdh-columns">
+    <div class="column fdh-column">
+      {% for day in days limit:1 %}
+        <div class="fdh-header">
+          <span class="label fdh-day {% if day.is_today %}fdh-today{% endif %}">{{ day.label }}</span>
+        </div>
 
-    <div class="list fdh-list" data-list-limit="true" data-list-max-height="560" data-list-hidden-count="true" data-list-max-columns="1">
-      {% for event in day.all_day_events %}
-        <div class="item fdh-item fdh-item--all-day">
-          <div class="content">
-            <span class="title title--small fdh-title">{{ event.title }}</span>
-          </div>
+        <div class="list fdh-list" data-list-limit="true" data-list-max-height="auto" data-list-hidden-count="true" data-list-max-columns="1">
+          {% for event in day.all_day_events %}
+            <div class="item fdh-item fdh-item--all-day">
+              <div class="content">
+                <span class="title title--small fdh-title">{{ event.title }}</span>
+              </div>
+            </div>
+          {% endfor %}
+
+          {% for event in day.timed_events %}
+            <div class="item fdh-item fdh-item--timed">
+              <div class="content">
+                <span class="fdh-time">{{ event.time_label }}</span>
+                <span class="title title--small fdh-title">{{ event.title }}</span>
+                {% if show_calendar_names %}
+                  <span class="description fdh-description">{{ event.calendar }}</span>
+                {% endif %}
+              </div>
+            </div>
+          {% endfor %}
+
+          {% if day.all_day_events.size == 0 and day.timed_events.size == 0 %}
+            <div class="item fdh-item fdh-empty">
+              <div class="content">
+                <span class="title title--small fdh-title">No events</span>
+                <span class="description fdh-description">Clear day</span>
+              </div>
+            </div>
+          {% endif %}
         </div>
       {% endfor %}
-
-      {% for event in day.timed_events %}
-        <div class="item fdh-item fdh-item--timed">
-          <div class="content">
-            <span class="fdh-time">{{ event.time_label }}</span>
-            <span class="title title--small fdh-title">{{ event.title }}</span>
-            {% if show_calendar_names %}
-              <span class="description fdh-description">{{ event.calendar }}</span>
-            {% endif %}
-          </div>
-        </div>
-      {% endfor %}
-
-      {% if day.all_day_events.size == 0 and day.timed_events.size == 0 %}
-        <div class="item fdh-item fdh-empty">
-          <div class="content">
-            <span class="title title--small fdh-title">No events</span>
-            <span class="description fdh-description">Clear day</span>
-          </div>
-        </div>
-      {% endif %}
     </div>
-  {% endfor %}
+  </div>
 </div>
 
 <div class="title_bar">
@@ -44,77 +48,149 @@
 </div>
 
 <style>
-  .fdh-layout {
+  .trmnl .fdh-layout {
     --fdh-ink: #111;
     --fdh-strong: #333;
-    --fdh-muted: #666;
-    --fdh-soft: #999;
-    --fdh-line: #c6c6c6;
-    --fdh-fill: #e6e6e6;
-    --fdh-fill-soft: #f3f3f3;
-    height: 100%;
+    --fdh-muted: #555;
+    --fdh-line: #c4c4c4;
+    --fdh-fill: #eaeaea;
+    --fdh-fill-soft: #f2f2f2;
+    --fdh-allday-border: 1px solid #bbb;
+    --fdh-allday-accent: 3px solid #111;
+
+    --fdh-day-font: 17px;
+    --fdh-day-lh: 21px;
+    --fdh-day-pad: 3px 9px;
+    --fdh-day-radius: 9px;
+    --fdh-day-mb: 8px;
+    --fdh-item-pad: 6px 0;
+    --fdh-allday-wrap-pad: 2px 0 8px;
+    --fdh-allday-pad: 5px 8px;
+    --fdh-title-font: 16px;
+    --fdh-title-lh: 20px;
+    --fdh-time-font: 13px;
+    --fdh-time-lh: 16px;
+    --fdh-desc-font: 12px;
+    --fdh-desc-lh: 15px;
+
+    width: 100%;
+    align-items: stretch;
+    justify-content: flex-start;
     overflow: hidden;
   }
 
-  .fdh-header {
-    margin-bottom: 12px;
+  .trmnl .screen--1bit .fdh-layout,
+  .trmnl .screen--2bit .fdh-layout {
+    --fdh-strong: #111;
+    --fdh-muted: #111;
+    --fdh-line: #777;
+    --fdh-fill: #fff;
+    --fdh-fill-soft: #fff;
+    --fdh-allday-border: 1.5px solid #111;
+    --fdh-allday-accent: 4px solid #111;
   }
 
-  .fdh-day {
+  .trmnl .screen--lg .fdh-layout,
+  .trmnl .screen--v2 .fdh-layout {
+    --fdh-day-font: 22px;
+    --fdh-day-lh: 27px;
+    --fdh-day-pad: 4px 11px;
+    --fdh-day-radius: 11px;
+    --fdh-day-mb: 10px;
+    --fdh-item-pad: 9px 0;
+    --fdh-allday-wrap-pad: 3px 0 10px;
+    --fdh-allday-pad: 7px 10px;
+    --fdh-allday-accent: 4px solid #111;
+    --fdh-title-font: 21px;
+    --fdh-title-lh: 25px;
+    --fdh-time-font: 16px;
+    --fdh-time-lh: 20px;
+    --fdh-desc-font: 15px;
+    --fdh-desc-lh: 19px;
+  }
+
+  .trmnl .fdh-columns {
+    width: 100%;
+    height: 100%;
+    align-items: stretch;
+  }
+
+  .trmnl .fdh-column {
+    height: 100%;
+    min-width: 0;
+    justify-content: flex-start;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .fdh-header {
+    flex: 0 0 auto;
+    margin-bottom: var(--fdh-day-mb);
+  }
+
+  .trmnl .fdh-day {
     display: inline-block;
-    padding: 4px 10px;
+    padding: var(--fdh-day-pad);
     border: 2px solid var(--fdh-ink);
-    border-radius: 12px;
+    border-radius: var(--fdh-day-radius);
     color: var(--fdh-ink);
     background: var(--fdh-fill-soft);
-    font-size: 26px;
-    line-height: 32px;
+    font-size: var(--fdh-day-font);
+    line-height: var(--fdh-day-lh);
+    font-weight: 700;
     white-space: nowrap;
   }
 
-  .fdh-day.fdh-today {
+  .trmnl .fdh-day.fdh-today {
     color: #fff;
     background: var(--fdh-ink);
   }
 
-  .fdh-list {
+  .trmnl .fdh-list {
+    flex: 1 1 auto;
     min-width: 0;
+    min-height: 0;
+    gap: 0;
   }
 
-  .fdh-item {
+  .trmnl .fdh-item {
     align-items: flex-start;
     min-width: 0;
-    padding: 10px 0;
+    padding: var(--fdh-item-pad);
   }
 
-  .fdh-item .content {
+  .trmnl .fdh-item .content {
     width: 100%;
     min-width: 0;
   }
 
-  .fdh-item--all-day {
-    padding: 4px 0 12px;
+  .trmnl .fdh-item--all-day {
+    padding: var(--fdh-allday-wrap-pad);
   }
 
-  .fdh-item--all-day .fdh-title {
-    display: block;
+  .trmnl .fdh-item--all-day .fdh-title {
     width: 100%;
-    padding: 7px 10px;
-    border-radius: 10px;
-    background:
-      radial-gradient(var(--fdh-line) 1px, transparent 1px) 0 0 / 4px 4px,
-      var(--fdh-fill);
+    box-sizing: border-box;
+    padding: var(--fdh-allday-pad);
+    border: var(--fdh-allday-border);
+    border-left: var(--fdh-allday-accent);
+    border-radius: 7px;
+    background: var(--fdh-fill);
     color: var(--fdh-ink);
     font-weight: 700;
   }
 
-  .fdh-item--timed {
-    border-bottom: 2px dotted var(--fdh-line);
+  .trmnl .fdh-item--timed {
+    border-bottom: 1px dotted var(--fdh-line);
   }
 
-  .fdh-title,
-  .fdh-time,
-  .fdh-description {
+  .trmnl .screen--lg .fdh-item--timed,
+  .trmnl .screen--v2 .fdh-item--timed {
+    border-bottom-width: 2px;
+  }
+
+  .trmnl .fdh-time,
+  .trmnl .fdh-description {
     display: block;
     min-width: 0;
     overflow: hidden;
@@ -122,26 +198,33 @@
     white-space: nowrap;
   }
 
-  .fdh-title {
+  .trmnl .fdh-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    min-width: 0;
+    overflow: hidden;
+    white-space: normal;
+    word-break: break-word;
     color: var(--fdh-ink);
-    font-size: 24px;
-    line-height: 29px;
+    font-size: var(--fdh-title-font);
+    line-height: var(--fdh-title-lh);
   }
 
-  .fdh-time {
+  .trmnl .fdh-time {
     color: var(--fdh-muted);
-    font-size: 18px;
-    line-height: 22px;
+    font-size: var(--fdh-time-font);
+    line-height: var(--fdh-time-lh);
     font-weight: 600;
   }
 
-  .fdh-description {
+  .trmnl .fdh-description {
     color: var(--fdh-strong);
-    font-size: 17px;
-    line-height: 21px;
+    font-size: var(--fdh-desc-font);
+    line-height: var(--fdh-desc-lh);
   }
 
-  .fdh-empty {
+  .trmnl .fdh-empty {
     color: var(--fdh-muted);
   }
 </style>

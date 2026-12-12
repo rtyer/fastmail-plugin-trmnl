@@ -1,0 +1,205 @@
+<div class="layout fqd-layout">
+  <div class="columns fqd-columns">
+    <div class="column fqd-column">
+      {% for day in days limit:1 %}
+        <div class="fqd-header">
+          <span class="label fqd-day {% if day.is_today %}fqd-today{% endif %}">{{ day.label }}</span>
+        </div>
+
+        <div class="list fqd-list" data-list-limit="true" data-list-max-height="auto" data-list-hidden-count="true" data-list-max-columns="1">
+          {% for event in day.all_day_events %}
+            <div class="item fqd-item fqd-item--all-day">
+              <div class="content">
+                <span class="title title--small fqd-title">{{ event.title }}</span>
+              </div>
+            </div>
+          {% endfor %}
+
+          {% for event in day.timed_events %}
+            <div class="item fqd-item fqd-item--timed">
+              <div class="content">
+                <span class="fqd-time">{{ event.time_label }}</span>
+                <span class="title title--small fqd-title">{{ event.title }}</span>
+              </div>
+            </div>
+          {% endfor %}
+
+          {% if day.all_day_events.size == 0 and day.timed_events.size == 0 %}
+            <div class="item fqd-item fqd-empty">
+              <div class="content">
+                <span class="title title--small fqd-title">No events today</span>
+              </div>
+            </div>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<div class="title_bar">
+  <img class="image" src="https://trmnl.com/images/plugins/trmnl--render.svg">
+  <span class="title">{{ trmnl.plugin_settings.instance_name | default: "Calendar" }}</span>
+  <span class="instance">{{ synced_label | default: "just now" }}</span>
+</div>
+
+<style>
+  .trmnl .fqd-layout {
+    --fqd-ink: #111;
+    --fqd-muted: #555;
+    --fqd-line: #c4c4c4;
+    --fqd-fill: #eaeaea;
+    --fqd-fill-soft: #f2f2f2;
+    --fqd-allday-border: 1px solid #bbb;
+    --fqd-allday-accent: 3px solid #111;
+
+    --fqd-day-font: 13px;
+    --fqd-day-lh: 17px;
+    --fqd-day-pad: 2px 7px;
+    --fqd-day-radius: 7px;
+    --fqd-day-mb: 4px;
+    --fqd-item-pad: 3px 0;
+    --fqd-allday-wrap-pad: 2px 0 4px;
+    --fqd-allday-pad: 3px 6px;
+    --fqd-title-font: 13px;
+    --fqd-title-lh: 16px;
+    --fqd-time-font: 11px;
+    --fqd-time-lh: 14px;
+
+    width: 100%;
+    align-items: stretch;
+    justify-content: flex-start;
+    overflow: hidden;
+  }
+
+  .trmnl .screen--1bit .fqd-layout,
+  .trmnl .screen--2bit .fqd-layout {
+    --fqd-muted: #111;
+    --fqd-line: #777;
+    --fqd-fill: #fff;
+    --fqd-fill-soft: #fff;
+    --fqd-allday-border: 1.5px solid #111;
+    --fqd-allday-accent: 4px solid #111;
+  }
+
+  .trmnl .screen--lg .fqd-layout,
+  .trmnl .screen--v2 .fqd-layout {
+    --fqd-day-font: 18px;
+    --fqd-day-lh: 22px;
+    --fqd-day-pad: 3px 10px;
+    --fqd-day-radius: 9px;
+    --fqd-day-mb: 7px;
+    --fqd-item-pad: 6px 0;
+    --fqd-allday-wrap-pad: 2px 0 7px;
+    --fqd-allday-pad: 5px 8px;
+    --fqd-allday-accent: 4px solid #111;
+    --fqd-title-font: 18px;
+    --fqd-title-lh: 22px;
+    --fqd-time-font: 14px;
+    --fqd-time-lh: 18px;
+  }
+
+  .trmnl .fqd-columns {
+    width: 100%;
+    height: 100%;
+    align-items: stretch;
+  }
+
+  .trmnl .fqd-column {
+    height: 100%;
+    min-width: 0;
+    justify-content: flex-start;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .fqd-header {
+    flex: 0 0 auto;
+    margin-bottom: var(--fqd-day-mb);
+  }
+
+  .trmnl .fqd-day {
+    display: inline-block;
+    padding: var(--fqd-day-pad);
+    border: 2px solid var(--fqd-ink);
+    border-radius: var(--fqd-day-radius);
+    color: var(--fqd-ink);
+    background: var(--fqd-fill-soft);
+    font-size: var(--fqd-day-font);
+    line-height: var(--fqd-day-lh);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .trmnl .fqd-day.fqd-today {
+    color: #fff;
+    background: var(--fqd-ink);
+  }
+
+  .trmnl .fqd-list {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    gap: 0;
+  }
+
+  .trmnl .fqd-item {
+    align-items: flex-start;
+    min-width: 0;
+    padding: var(--fqd-item-pad);
+  }
+
+  .trmnl .fqd-item .content {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .trmnl .fqd-item--all-day {
+    padding: var(--fqd-allday-wrap-pad);
+  }
+
+  .trmnl .fqd-item--all-day .fqd-title {
+    width: 100%;
+    box-sizing: border-box;
+    padding: var(--fqd-allday-pad);
+    border: var(--fqd-allday-border);
+    border-left: var(--fqd-allday-accent);
+    border-radius: 6px;
+    background: var(--fqd-fill);
+    color: var(--fqd-ink);
+    font-weight: 700;
+  }
+
+  .trmnl .fqd-item--timed {
+    border-bottom: 1px dotted var(--fqd-line);
+  }
+
+  .trmnl .fqd-time {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--fqd-muted);
+    font-size: var(--fqd-time-font);
+    line-height: var(--fqd-time-lh);
+    font-weight: 600;
+  }
+
+  .trmnl .fqd-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    min-width: 0;
+    overflow: hidden;
+    white-space: normal;
+    word-break: break-word;
+    color: var(--fqd-ink);
+    font-size: var(--fqd-title-font);
+    line-height: var(--fqd-title-lh);
+  }
+
+  .trmnl .fqd-empty {
+    color: var(--fqd-muted);
+  }
+</style>

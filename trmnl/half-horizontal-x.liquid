@@ -1,0 +1,233 @@
+<div class="layout fhh-layout">
+  <div class="columns fhh-columns">
+    {% for day in days limit:2 %}
+      <div class="column fhh-column">
+        <div class="fhh-header">
+          <span class="label fhh-day {% if day.is_today %}fhh-today{% endif %}">{{ day.label }}</span>
+        </div>
+
+        <div class="list fhh-list" data-list-limit="true" data-list-max-height="auto" data-list-hidden-count="true" data-list-max-columns="1">
+          {% for event in day.all_day_events %}
+            <div class="item fhh-item fhh-item--all-day">
+              <div class="content">
+                <span class="title title--small fhh-title">{{ event.title }}</span>
+              </div>
+            </div>
+          {% endfor %}
+
+          {% for event in day.timed_events %}
+            <div class="item fhh-item fhh-item--timed">
+              <div class="content">
+                <span class="fhh-time">{{ event.time_label }}</span>
+                <span class="title title--small fhh-title">{{ event.title }}</span>
+                {% if show_calendar_names %}
+                  <span class="description fhh-description">{{ event.calendar }}</span>
+                {% endif %}
+              </div>
+            </div>
+          {% endfor %}
+
+          {% if day.all_day_events.size == 0 and day.timed_events.size == 0 %}
+            <div class="item fhh-item fhh-empty">
+              <div class="content">
+                <span class="title title--small fhh-title">No events</span>
+                <span class="description fhh-description">Clear day</span>
+              </div>
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="title_bar">
+  <img class="image" src="https://trmnl.com/images/plugins/trmnl--render.svg">
+  <span class="title">{{ trmnl.plugin_settings.instance_name | default: "Fastmail Calendar" }}</span>
+  <span class="instance">{{ synced_label | default: "just now" }}</span>
+</div>
+
+<style>
+  .trmnl .fhh-layout {
+    --fhh-ink: #111;
+    --fhh-strong: #333;
+    --fhh-muted: #555;
+    --fhh-line: #c4c4c4;
+    --fhh-fill: #eaeaea;
+    --fhh-fill-soft: #f2f2f2;
+    --fhh-allday-border: 1px solid #bbb;
+    --fhh-allday-accent: 3px solid #111;
+
+    --fhh-col-gap: 16px;
+    --fhh-day-font: 14px;
+    --fhh-day-lh: 18px;
+    --fhh-day-pad: 2px 8px;
+    --fhh-day-radius: 8px;
+    --fhh-day-mb: 5px;
+    --fhh-item-pad: 4px 0;
+    --fhh-allday-wrap-pad: 2px 0 5px;
+    --fhh-allday-pad: 3px 7px;
+    --fhh-title-font: 14px;
+    --fhh-title-lh: 17px;
+    --fhh-time-font: 11px;
+    --fhh-time-lh: 14px;
+    --fhh-desc-font: 11px;
+    --fhh-desc-lh: 13px;
+
+    width: 100%;
+    align-items: stretch;
+    justify-content: flex-start;
+    overflow: hidden;
+  }
+
+  .trmnl .screen--1bit .fhh-layout,
+  .trmnl .screen--2bit .fhh-layout {
+    --fhh-strong: #111;
+    --fhh-muted: #111;
+    --fhh-line: #777;
+    --fhh-fill: #fff;
+    --fhh-fill-soft: #fff;
+    --fhh-allday-border: 1.5px solid #111;
+    --fhh-allday-accent: 4px solid #111;
+  }
+
+  .trmnl .screen--lg .fhh-layout,
+  .trmnl .screen--v2 .fhh-layout {
+    --fhh-col-gap: 24px;
+    --fhh-day-font: 19px;
+    --fhh-day-lh: 23px;
+    --fhh-day-pad: 4px 10px;
+    --fhh-day-radius: 10px;
+    --fhh-day-mb: 8px;
+    --fhh-item-pad: 7px 0;
+    --fhh-allday-wrap-pad: 3px 0 8px;
+    --fhh-allday-pad: 6px 9px;
+    --fhh-allday-accent: 4px solid #111;
+    --fhh-title-font: 19px;
+    --fhh-title-lh: 23px;
+    --fhh-time-font: 15px;
+    --fhh-time-lh: 19px;
+    --fhh-desc-font: 14px;
+    --fhh-desc-lh: 17px;
+  }
+
+  .trmnl .fhh-columns {
+    width: 100%;
+    height: 100%;
+    align-items: stretch;
+    gap: var(--fhh-col-gap);
+  }
+
+  .trmnl .fhh-column {
+    height: 100%;
+    min-width: 0;
+    justify-content: flex-start;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .fhh-header {
+    flex: 0 0 auto;
+    margin-bottom: var(--fhh-day-mb);
+  }
+
+  .trmnl .fhh-day {
+    display: inline-block;
+    padding: var(--fhh-day-pad);
+    border: 2px solid var(--fhh-ink);
+    border-radius: var(--fhh-day-radius);
+    color: var(--fhh-ink);
+    background: var(--fhh-fill-soft);
+    font-size: var(--fhh-day-font);
+    line-height: var(--fhh-day-lh);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .trmnl .fhh-day.fhh-today {
+    color: #fff;
+    background: var(--fhh-ink);
+  }
+
+  .trmnl .fhh-list {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    gap: 0;
+  }
+
+  .trmnl .fhh-item {
+    align-items: flex-start;
+    min-width: 0;
+    padding: var(--fhh-item-pad);
+  }
+
+  .trmnl .fhh-item .content {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .trmnl .fhh-item--all-day {
+    padding: var(--fhh-allday-wrap-pad);
+  }
+
+  .trmnl .fhh-item--all-day .fhh-title {
+    width: 100%;
+    box-sizing: border-box;
+    padding: var(--fhh-allday-pad);
+    border: var(--fhh-allday-border);
+    border-left: var(--fhh-allday-accent);
+    border-radius: 6px;
+    background: var(--fhh-fill);
+    color: var(--fhh-ink);
+    font-weight: 700;
+  }
+
+  .trmnl .fhh-item--timed {
+    border-bottom: 1px dotted var(--fhh-line);
+  }
+
+  .trmnl .screen--lg .fhh-item--timed,
+  .trmnl .screen--v2 .fhh-item--timed {
+    border-bottom-width: 2px;
+  }
+
+  .trmnl .fhh-time,
+  .trmnl .fhh-description {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .trmnl .fhh-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    min-width: 0;
+    overflow: hidden;
+    white-space: normal;
+    word-break: break-word;
+    color: var(--fhh-ink);
+    font-size: var(--fhh-title-font);
+    line-height: var(--fhh-title-lh);
+  }
+
+  .trmnl .fhh-time {
+    color: var(--fhh-muted);
+    font-size: var(--fhh-time-font);
+    line-height: var(--fhh-time-lh);
+    font-weight: 600;
+  }
+
+  .trmnl .fhh-description {
+    color: var(--fhh-strong);
+    font-size: var(--fhh-desc-font);
+    line-height: var(--fhh-desc-lh);
+  }
+
+  .trmnl .fhh-empty {
+    color: var(--fhh-muted);
+  }
+</style>

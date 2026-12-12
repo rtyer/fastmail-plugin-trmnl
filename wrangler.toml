@@ -12,11 +12,22 @@ START_HOUR = "8"
 END_HOUR = "21"
 SHOW_CALENDAR_NAMES = "true"
 FREE_BUSY_ONLY = "false"
-FETCH_TIMEOUT_MS = "10000"
+FETCH_TIMEOUT_MS = "20000"
 
 [[kv_namespaces]]
 binding = "CALENDAR_CACHE"
-id = "da680b9732c044ac90c5d5535be251da"
+id = "d0061d3d7e514f588239ee9889a63785"
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
 
 [triggers]
 crons = ["*/30 * * * *"]

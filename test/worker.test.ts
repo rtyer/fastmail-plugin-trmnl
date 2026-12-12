@@ -46,7 +46,7 @@ function makeEnv(kv = new MemoryKV()): WorkerEnv {
 
 function makePayload(overrides: Partial<CalendarPayload> = {}): CalendarPayload {
   return {
-    payload_schema_version: 3,
+    payload_schema_version: 4,
     synced_at: "2026-06-05T22:00:00Z",
     synced_label: "just now",
     synced_ago_minutes: 0,
@@ -87,18 +87,88 @@ describe("worker endpoints", () => {
     expect(response.status).toBe(401);
   });
 
-  it("returns a cached payload for authorized polling requests", async () => {
+  it("returns a fresh cached payload for authorized polling requests without mutating sync fields across polls", async () => {
+    const kv = new MemoryKV();
+    const env = makeEnv(kv);
+    const freshTimestamp = new Date().toISOString();
+    await kv.put(cacheKey, JSON.stringify({ payload: makePayload({ synced_at: freshTimestamp }), refreshed_at: freshTimestamp }));
+
+    const first = await handleRequest(getEventsRequest({ authorization: "Bearer poll-token" }), env, async () => {
+      throw new Error("should not refresh fresh cache");
+    });
+    const second = await handleRequest(getEventsRequest({ authorization: "Bearer poll-token" }), env, async () => {
+      throw new Error("should not refresh fresh cache");
+    });
+
+    expect(first.status).toBe(200);
+    const firstJson = await first.json();
+    const secondJson = await second.json();
+    expect(firstJson).toEqual(secondJson);
+    expect(firstJson).toMatchObject({
+      source_mode: "caldav",
+      timezone: "America/Denver",
+      synced_ago_minutes: 0,
+      days: [],
+    });
+  });
+
+  it("refreshes cached payloads when older than 2 hours", async () => {
     const kv = new MemoryKV();
     const env = makeEnv(kv);
     await kv.put(cacheKey, JSON.stringify({ payload: makePayload(), refreshed_at: "2026-06-05T22:00:00Z" }));
 
-    const response = await handleRequest(getEventsRequest({ authorization: "Bearer poll-token" }), env);
+    const freshTimestamp = new Date().toISOString();
+    const response = await handleRequest(getEventsRequest({ authorization: "Bearer poll-token" }), env, async () => ({
+      ok: true,
+      payload: makePayload({ synced_at: freshTimestamp, day_count: 7 }),
+      refreshed_at: freshTimestamp,
+    }));
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toMatchObject({
-      source_mode: "caldav",
-      timezone: "America/Denver",
-      days: [],
+    await expect(response.json()).resolves.toMatchObject({ day_count: 7 });
+  });
+
+  it("refreshes cached payloads when the day has rolled over", async () => {
+    const kv = new MemoryKV();
+    const env = { ...makeEnv(kv), VIEW_MODE: "five_day" };
+    const recentTimestamp = new Date().toISOString();
+    await kv.put(
+      cacheKey,
+      JSON.stringify({
+        payload: makePayload({
+          view_mode: "five_day",
+          synced_at: recentTimestamp,
+          range: { start: "2026-01-01", end: "2026-01-05" },
+          days: [{ date: "2026-01-01", label: "Thu 1/1", is_today: true, all_day_events: [], timed_events: [] }],
+        }),
+        refreshed_at: recentTimestamp,
+      }),
+    );
+
+    const response = await handleRequest(getEventsRequest({ authorization: "Bearer poll-token" }), env, async () => ({
+      ok: true,
+      payload: makePayload({ view_mode: "five_day", synced_at: recentTimestamp, day_count: 5 }),
+      refreshed_at: recentTimestamp,
+    }));
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ view_mode: "five_day", day_count: 5 });
+  });
+
+  it("returns 502 instead of serving week-old data when stale cache refresh fails", async () => {
+    const kv = new MemoryKV();
+    const env = makeEnv(kv);
+    await kv.put(cacheKey, JSON.stringify({ payload: makePayload(), refreshed_at: "2026-06-05T22:00:00Z" }));
+
+    const response = await handleRequest(getEventsRequest({ authorization: "Bearer poll-token" }), env, async () => ({
+      ok: false,
+      status: 502,
+      error: "Refresh failed; preserved the previous cached calendar.",
+    }));
+
+    expect(response.status).toBe(502);
+    await expect(response.json()).resolves.toEqual({
+      error: "Refresh failed; preserved the previous cached calendar.",
     });
   });
 
@@ -131,7 +201,7 @@ describe("worker endpoints", () => {
     }));
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toMatchObject({ payload_schema_version: 3, day_count: 5 });
+    await expect(response.json()).resolves.toMatchObject({ payload_schema_version: 4, day_count: 5 });
   });
 
   it("refreshes synchronously when cache is missing", async () => {

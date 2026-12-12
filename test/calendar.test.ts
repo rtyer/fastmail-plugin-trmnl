@@ -214,6 +214,57 @@ END:VEVENT
     expect(result.days[0].timed_events[0].calendar).toBe("Family");
   });
 
+  it("dedupes identical events with different UIDs across subscribed feeds", () => {
+    const feedA = makeIcs(`
+BEGIN:VEVENT
+UID:school-a
+DTSTAMP:20260601T120000Z
+SUMMARY:Peak to Peak — NO late start
+DTSTART;VALUE=DATE:20260605
+DTEND;VALUE=DATE:20260606
+END:VEVENT
+`);
+    const feedB = makeIcs(`
+BEGIN:VEVENT
+UID:school-b
+DTSTAMP:20260601T120000Z
+SUMMARY:Peak to Peak — NO late start
+DTSTART;VALUE=DATE:20260605
+DTEND;VALUE=DATE:20260606
+END:VEVENT
+`);
+    const result = buildCalendarPayloadFromIcs(
+      [
+        { name: "Family", ics: feedA },
+        { name: "School", ics: feedB },
+      ],
+      baseConfig,
+      now,
+    );
+
+    expect(result.days[0].all_day_events).toHaveLength(1);
+    expect(result.days[0].all_day_events[0].title).toBe("Peak to Peak — NO late start");
+  });
+
+  it("skips malformed VEVENT entries without dropping valid events", () => {
+    const result = payload(`
+BEGIN:VEVENT
+UID:broken-no-dtstart
+SUMMARY:Draft event without start date
+END:VEVENT
+BEGIN:VEVENT
+UID:valid-after-broken
+DTSTAMP:20260601T120000Z
+SUMMARY:Valid appointment
+DTSTART;TZID=America/Denver:20260605T140000
+DTEND;TZID=America/Denver:20260605T150000
+END:VEVENT
+`);
+
+    expect(result.days[0].timed_events).toHaveLength(1);
+    expect(result.days[0].timed_events[0].title).toBe("Valid appointment");
+  });
+
   it("ignores cancelled events", () => {
     const result = payload(`
 BEGIN:VEVENT

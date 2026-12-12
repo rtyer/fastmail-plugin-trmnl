@@ -1,13 +1,15 @@
 {% assign visual_mode = trmnl.plugin_settings.custom_fields_values.visual_mode | default: "week_columns" %}
 
 {% if visual_mode == "default_agenda" %}
-  <div class="layout fcal-layout">
+  <div class="layout fcal-layout fcal-mode-agenda">
     <div class="columns fcal-columns fcal-columns--default">
       {% for day in days limit:3 %}
         <div class="column fcal-column">
-          <div class="list fcal-list" data-list-limit="true" data-list-max-height="1120" data-list-hidden-count="true" data-list-max-columns="1">
+          <div class="fcal-day-header">
             <span class="label fcal-day-label {% if day.is_today %}fcal-today{% endif %}">{{ day.label }}</span>
+          </div>
 
+          <div class="list fcal-list" data-list-limit="true" data-list-max-height="auto" data-list-hidden-count="true" data-list-max-columns="1">
             {% for event in day.all_day_events %}
               <div class="item fcal-item fcal-item--all-day">
                 <div class="content">
@@ -43,7 +45,7 @@
   </div>
 {% elsif visual_mode == "week_grid" %}
   <div class="layout fcal-layout fcal-grid-layout">
-    <div class="fcal-grid" style="--days: {{ day_count }};">
+    <div class="fcal-grid" style="--days: {{ days.size | at_most: 5 | at_least: 1 }};">
       <div class="fcal-corner"></div>
       {% for day in days limit:5 %}
         <div class="fcal-day-head {% if day.is_today %}fcal-today-head{% endif %}">
@@ -90,13 +92,15 @@
     </div>
   </div>
 {% else %}
-  <div class="layout fcal-layout">
+  <div class="layout fcal-layout fcal-mode-week-cols">
     <div class="columns fcal-columns">
       {% for day in days limit:5 %}
         <div class="column fcal-column">
-          <div class="list fcal-list" data-list-limit="true" data-list-max-height="1120" data-list-hidden-count="true" data-list-max-columns="1">
+          <div class="fcal-day-header">
             <span class="label fcal-day-label {% if day.is_today %}fcal-today{% endif %}">{{ day.label }}</span>
+          </div>
 
+          <div class="list fcal-list" data-list-limit="true" data-list-max-height="auto" data-list-hidden-count="true" data-list-max-columns="1">
             {% for event in day.all_day_events %}
               <div class="item fcal-item fcal-item--all-day">
                 <div class="content">
@@ -139,88 +143,223 @@
 </div>
 
 <style>
-  .fcal-layout {
+  .trmnl .fcal-layout {
     --fcal-ink: #111;
     --fcal-strong: #333;
-    --fcal-muted: #666;
-    --fcal-soft: #999;
-    --fcal-line: #c6c6c6;
-    --fcal-fill: #e6e6e6;
-    --fcal-fill-soft: #f3f3f3;
-    height: 100%;
+    --fcal-muted: #555;
+    --fcal-line: #c4c4c4;
+    --fcal-fill: #eaeaea;
+    --fcal-fill-soft: #f2f2f2;
+    --fcal-allday-border: 1px solid #bbb;
+    --fcal-allday-accent: 3px solid #111;
+    --fcal-title-lines: 2;
+
+    /* Base dimensions tuned for TRMNL OG (800x480) */
+    --fcal-col-gap: 12px;
+    --fcal-col-gap-default: 18px;
+    --fcal-day-font: 15px;
+    --fcal-day-lh: 19px;
+    --fcal-day-pad: 3px 9px;
+    --fcal-day-radius: 9px;
+    --fcal-day-mb: 6px;
+    --fcal-item-pad: 5px 0;
+    --fcal-allday-wrap-pad: 2px 0 6px;
+    --fcal-allday-pad: 4px 8px;
+    --fcal-allday-radius: 6px;
+    --fcal-title-font: 14px;
+    --fcal-title-lh: 17px;
+    --fcal-time-font: 12px;
+    --fcal-time-lh: 15px;
+    --fcal-desc-font: 11px;
+    --fcal-desc-lh: 14px;
+
+    /* Grid dimensions for TRMNL OG */
+    --fcal-time-width: 44px;
+    --fcal-grid-head-h: 34px;
+    --fcal-grid-allday-h: 44px;
+    --fcal-grid-border-heavy: 2px;
+    --fcal-grid-border-mid: 1px;
+    --fcal-grid-head-font: 14px;
+    --fcal-grid-head-lh: 18px;
+    --fcal-grid-today-pad: 2px 8px;
+    --fcal-grid-today-radius: 10px;
+    --fcal-grid-allday-lbl-font: 10px;
+    --fcal-grid-allday-cell-pad: 3px 4px;
+    --fcal-grid-allday-h-pill: 17px;
+    --fcal-grid-allday-font: 11px;
+    --fcal-grid-allday-lh: 14px;
+    --fcal-grid-hour-font: 11px;
+    --fcal-grid-hour-lh: 13px;
+    --fcal-grid-hour-right: 6px;
+    --fcal-grid-ev-min-h: 14px;
+    --fcal-grid-ev-pad: 2px 4px;
+    --fcal-grid-ev-radius: 5px;
+    --fcal-grid-ev-border: 1px;
+    --fcal-grid-ev-title-font: 11px;
+    --fcal-grid-ev-title-lh: 13px;
+    --fcal-grid-ev-cal-font: 9px;
+    --fcal-grid-ev-cal-lh: 11px;
+
+    width: 100%;
+    align-items: stretch;
+    justify-content: flex-start;
     overflow: hidden;
   }
 
-  .fcal-columns {
+  /* Keep 5-column mode compact (1-line titles) on smaller 800x480 OG screens */
+  .trmnl .fcal-mode-week-cols {
+    --fcal-title-lines: 1;
+  }
+
+  /* Crisp non-dithered ink on 1-bit and 2-bit displays (TRMNL OG) */
+  .trmnl .screen--1bit .fcal-layout,
+  .trmnl .screen--2bit .fcal-layout {
+    --fcal-strong: #111;
+    --fcal-muted: #111;
+    --fcal-line: #777;
+    --fcal-fill: #fff;
+    --fcal-fill-soft: #fff;
+    --fcal-allday-border: 1.5px solid #111;
+    --fcal-allday-accent: 4px solid #111;
+  }
+
+  /* Primary larger display: TRMNL X / V2 (1040x780 logical, 1872x1404 physical 4-bit) */
+  .trmnl .screen--lg .fcal-layout,
+  .trmnl .screen--v2 .fcal-layout {
+    --fcal-title-lines: 2;
+    --fcal-col-gap: 18px;
+    --fcal-col-gap-default: 26px;
+    --fcal-day-font: 20px;
+    --fcal-day-lh: 24px;
+    --fcal-day-pad: 4px 11px;
+    --fcal-day-radius: 11px;
+    --fcal-day-mb: 10px;
+    --fcal-item-pad: 9px 0;
+    --fcal-allday-wrap-pad: 3px 0 10px;
+    --fcal-allday-pad: 7px 10px;
+    --fcal-allday-radius: 8px;
+    --fcal-allday-accent: 4px solid #111;
+    --fcal-title-font: 20px;
+    --fcal-title-lh: 24px;
+    --fcal-time-font: 16px;
+    --fcal-time-lh: 20px;
+    --fcal-desc-font: 14px;
+    --fcal-desc-lh: 18px;
+
+    --fcal-time-width: 64px;
+    --fcal-grid-head-h: 52px;
+    --fcal-grid-allday-h: 58px;
+    --fcal-grid-border-heavy: 3px;
+    --fcal-grid-border-mid: 2px;
+    --fcal-grid-head-font: 22px;
+    --fcal-grid-head-lh: 26px;
+    --fcal-grid-today-pad: 5px 14px;
+    --fcal-grid-today-radius: 16px;
+    --fcal-grid-allday-lbl-font: 13px;
+    --fcal-grid-allday-cell-pad: 5px 7px;
+    --fcal-grid-allday-h-pill: 22px;
+    --fcal-grid-allday-font: 14px;
+    --fcal-grid-allday-lh: 17px;
+    --fcal-grid-hour-font: 16px;
+    --fcal-grid-hour-lh: 20px;
+    --fcal-grid-hour-right: 9px;
+    --fcal-grid-ev-min-h: 20px;
+    --fcal-grid-ev-pad: 4px 6px;
+    --fcal-grid-ev-radius: 8px;
+    --fcal-grid-ev-border: 2px;
+    --fcal-grid-ev-title-font: 15px;
+    --fcal-grid-ev-title-lh: 18px;
+    --fcal-grid-ev-cal-font: 12px;
+    --fcal-grid-ev-cal-lh: 15px;
+  }
+
+  .trmnl .fcal-columns {
+    width: 100%;
     height: 100%;
-    gap: 18px;
+    align-items: stretch;
+    gap: var(--fcal-col-gap);
   }
 
-  .fcal-columns--default {
-    gap: 26px;
+  .trmnl .fcal-columns--default {
+    gap: var(--fcal-col-gap-default);
   }
 
-  .fcal-column {
-    min-width: 0;
-  }
-
-  .fcal-list {
+  .trmnl .fcal-column {
     height: 100%;
     min-width: 0;
+    justify-content: flex-start;
+    align-items: stretch;
+    gap: 0;
   }
 
-  .fcal-day-label {
+  .fcal-day-header {
+    flex: 0 0 auto;
+    margin-bottom: var(--fcal-day-mb);
+  }
+
+  .trmnl .fcal-list {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    gap: 0;
+  }
+
+  .trmnl .fcal-day-label {
     display: inline-block;
-    margin-bottom: 12px;
-    padding: 4px 10px;
+    padding: var(--fcal-day-pad);
     border: 2px solid var(--fcal-ink);
-    border-radius: 12px;
+    border-radius: var(--fcal-day-radius);
     color: var(--fcal-ink);
     background: var(--fcal-fill-soft);
-    font-size: 22px;
-    line-height: 26px;
+    font-size: var(--fcal-day-font);
+    line-height: var(--fcal-day-lh);
+    font-weight: 700;
     white-space: nowrap;
   }
 
-  .fcal-day-label.fcal-today {
+  .trmnl .fcal-day-label.fcal-today {
     color: #fff;
     background: var(--fcal-ink);
   }
 
-  .fcal-item {
+  .trmnl .fcal-item {
     align-items: flex-start;
     min-width: 0;
-    padding: 10px 0;
+    padding: var(--fcal-item-pad);
   }
 
-  .fcal-item .content {
+  .trmnl .fcal-item .content {
     width: 100%;
     min-width: 0;
   }
 
-  .fcal-item--all-day {
-    padding: 4px 0 12px;
+  .trmnl .fcal-item--all-day {
+    padding: var(--fcal-allday-wrap-pad);
   }
 
-  .fcal-item--all-day .fcal-title {
-    display: block;
+  .trmnl .fcal-item--all-day .fcal-title {
     width: 100%;
-    padding: 7px 10px;
-    border-radius: 10px;
-    background:
-      radial-gradient(var(--fcal-line) 1px, transparent 1px) 0 0 / 4px 4px,
-      var(--fcal-fill);
+    box-sizing: border-box;
+    padding: var(--fcal-allday-pad);
+    border: var(--fcal-allday-border);
+    border-left: var(--fcal-allday-accent);
+    border-radius: var(--fcal-allday-radius);
+    background: var(--fcal-fill);
     color: var(--fcal-ink);
     font-weight: 700;
   }
 
-  .fcal-item--timed {
-    border-bottom: 2px dotted var(--fcal-line);
+  .trmnl .fcal-item--timed {
+    border-bottom: 1px dotted var(--fcal-line);
   }
 
-  .fcal-title,
-  .fcal-time,
-  .fcal-description {
+  .trmnl .screen--lg .fcal-item--timed,
+  .trmnl .screen--v2 .fcal-item--timed {
+    border-bottom-width: 2px;
+  }
+
+  .trmnl .fcal-time,
+  .trmnl .fcal-description {
     display: block;
     min-width: 0;
     overflow: hidden;
@@ -228,42 +367,50 @@
     white-space: nowrap;
   }
 
-  .fcal-title {
+  .trmnl .fcal-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--fcal-title-lines);
+    min-width: 0;
+    overflow: hidden;
+    white-space: normal;
+    word-break: break-word;
     color: var(--fcal-ink);
-    font-size: 21px;
-    line-height: 25px;
+    font-size: var(--fcal-title-font);
+    line-height: var(--fcal-title-lh);
   }
 
-  .fcal-time {
+  .trmnl .fcal-time {
     color: var(--fcal-muted);
-    font-size: 18px;
-    line-height: 22px;
+    font-size: var(--fcal-time-font);
+    line-height: var(--fcal-time-lh);
     font-weight: 600;
   }
 
-  .fcal-description {
+  .trmnl .fcal-description {
     color: var(--fcal-strong);
-    font-size: 16px;
-    line-height: 20px;
+    font-size: var(--fcal-desc-font);
+    line-height: var(--fcal-desc-lh);
   }
 
-  .fcal-empty {
+  .trmnl .fcal-empty {
     color: var(--fcal-muted);
   }
 
-  .fcal-grid-layout {
-    padding: 4px 0;
+  .trmnl .fcal-grid-layout {
+    padding: 2px 0;
   }
 
   .fcal-grid {
-    --time-width: 76px;
+    width: 100%;
     height: 100%;
+    box-sizing: border-box;
     display: grid;
-    grid-template-columns: var(--time-width) repeat(5, minmax(0, 1fr));
-    grid-template-rows: 76px 70px minmax(0, 1fr);
-    border-top: 5px solid var(--fcal-ink);
-    border-left: 5px solid var(--fcal-ink);
-    border-bottom: 5px solid var(--fcal-ink);
+    grid-template-columns: var(--fcal-time-width) repeat(var(--days, 5), minmax(0, 1fr));
+    grid-template-rows: var(--fcal-grid-head-h) var(--fcal-grid-allday-h) minmax(0, 1fr);
+    border-top: var(--fcal-grid-border-heavy) solid var(--fcal-ink);
+    border-left: var(--fcal-grid-border-heavy) solid var(--fcal-ink);
+    border-bottom: var(--fcal-grid-border-heavy) solid var(--fcal-ink);
     min-width: 0;
     min-height: 0;
   }
@@ -274,22 +421,22 @@
   .fcal-all-day-cell,
   .fcal-time-labels,
   .fcal-day-column {
-    border-right: 3px solid var(--fcal-muted);
+    border-right: var(--fcal-grid-border-mid) solid var(--fcal-muted);
     min-width: 0;
   }
 
   .fcal-corner,
   .fcal-day-head {
-    border-bottom: 5px solid var(--fcal-ink);
+    border-bottom: var(--fcal-grid-border-heavy) solid var(--fcal-ink);
   }
 
   .fcal-day-head {
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 6px;
-    font-size: 32px;
-    line-height: 38px;
+    padding: 2px 4px;
+    font-size: var(--fcal-grid-head-font);
+    line-height: var(--fcal-grid-head-lh);
     font-weight: 800;
     overflow: hidden;
     white-space: nowrap;
@@ -298,38 +445,39 @@
   .fcal-day-head.fcal-today-head span {
     color: #fff;
     background: var(--fcal-ink);
-    border-radius: 22px;
-    padding: 7px 18px;
+    border-radius: var(--fcal-grid-today-radius);
+    padding: var(--fcal-grid-today-pad);
   }
 
   .fcal-all-day-label {
-    border-bottom: 5px solid var(--fcal-ink);
+    border-bottom: var(--fcal-grid-border-heavy) solid var(--fcal-ink);
     display: flex;
     align-items: center;
     justify-content: center;
     text-align: center;
-    font-size: 18px;
-    line-height: 20px;
+    font-size: var(--fcal-grid-allday-lbl-font);
+    line-height: 1.1;
     font-weight: 800;
     text-transform: uppercase;
   }
 
   .fcal-all-day-cell {
-    border-bottom: 5px solid var(--fcal-ink);
-    padding: 8px 10px;
+    border-bottom: var(--fcal-grid-border-heavy) solid var(--fcal-ink);
+    padding: var(--fcal-grid-allday-cell-pad);
     overflow: hidden;
   }
 
   .fcal-all-day-event,
   .fcal-more {
-    height: 24px;
-    margin-bottom: 4px;
-    padding: 1px 8px;
-    border: 2px solid var(--fcal-ink);
-    border-radius: 11px;
+    box-sizing: border-box;
+    height: var(--fcal-grid-allday-h-pill);
+    margin-bottom: 2px;
+    padding: 1px 6px;
+    border: var(--fcal-grid-ev-border) solid var(--fcal-ink);
+    border-radius: 8px;
     background: var(--fcal-fill);
-    font-size: 17px;
-    line-height: 20px;
+    font-size: var(--fcal-grid-allday-font);
+    line-height: var(--fcal-grid-allday-lh);
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -349,11 +497,11 @@
 
   .fcal-hour-label {
     position: absolute;
-    right: 12px;
+    right: var(--fcal-grid-hour-right);
     transform: translateY(-50%);
     color: var(--fcal-strong);
-    font-size: 23px;
-    line-height: 27px;
+    font-size: var(--fcal-grid-hour-font);
+    line-height: var(--fcal-grid-hour-lh);
     font-weight: 800;
   }
 
@@ -361,22 +509,23 @@
     position: absolute;
     left: 0;
     right: 0;
-    border-top: 2px solid var(--fcal-line);
+    border-top: 1px solid var(--fcal-line);
   }
 
   .fcal-event {
+    box-sizing: border-box;
     position: absolute;
-    min-height: 24px;
-    padding: 5px 8px;
-    border: 2px solid var(--fcal-ink);
-    border-radius: 10px;
+    min-height: var(--fcal-grid-ev-min-h);
+    padding: var(--fcal-grid-ev-pad);
+    border: var(--fcal-grid-ev-border) solid var(--fcal-ink);
+    border-radius: var(--fcal-grid-ev-radius);
     background: var(--fcal-fill);
     overflow: hidden;
   }
 
   .fcal-event-title {
-    font-size: 20px;
-    line-height: 23px;
+    font-size: var(--fcal-grid-ev-title-font);
+    line-height: var(--fcal-grid-ev-title-lh);
     font-weight: 800;
     white-space: nowrap;
     overflow: hidden;
@@ -384,9 +533,9 @@
   }
 
   .fcal-event-cal {
-    margin-top: 2px;
-    font-size: 15px;
-    line-height: 18px;
+    margin-top: 1px;
+    font-size: var(--fcal-grid-ev-cal-font);
+    line-height: var(--fcal-grid-ev-cal-lh);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

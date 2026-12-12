@@ -4,7 +4,7 @@ import { buildConfig, type ConfigEnv } from "./config.js";
 import type { CalendarPayload } from "./types.js";
 
 const CACHE_KEY = "calendar_payload";
-let refreshInFlight: Promise<RefreshResult> | undefined;
+const STALE_AFTER_HOURS = 2;
 
 export interface WorkerEnv extends ConfigEnv {
   CALENDAR_CACHE: KVNamespace;
@@ -58,7 +58,7 @@ export function handleScheduled(
   ctx.waitUntil(
     refreshFn(env).then((result) => {
       if (!result.ok) {
-        console.error(`Scheduled calendar refresh failed: ${result.error}`);
+        console.error(JSON.stringify({ message: "scheduled calendar refresh failed", error: result.error }));
       }
     }),
   );
@@ -67,26 +67,26 @@ export function handleScheduled(
 export async function handleRequest(
   request: Request,
   env: WorkerEnv,
-  refreshFn: RefreshFn = refreshCalendarCacheOnce,
+  refreshFn: RefreshFn = refreshCalendarCache,
 ): Promise<Response> {
   const url = new URL(request.url);
 
   if (request.method === "GET" && (url.pathname === "/events" || url.pathname === "/calendar")) {
-    if (!hasBearerToken(request, env.TRMNL_POLLING_TOKEN)) {
+    if (!(await hasBearerToken(request, env.TRMNL_POLLING_TOKEN))) {
       return jsonResponse({ error: "Unauthorized" }, 401);
     }
     return readCalendarPayload(env, refreshFn);
   }
 
   if (request.method === "POST" && url.pathname === "/refresh") {
-    if (!hasBearerToken(request, env.REFRESH_TOKEN)) {
+    if (!(await hasBearerToken(request, env.REFRESH_TOKEN))) {
       return jsonResponse({ error: "Unauthorized" }, 401);
     }
     const result = await refreshFn(env);
     if (!result.ok) {
       return jsonResponse({ error: result.error }, result.status);
     }
-    return jsonResponse({ ok: true, refreshed_at: result.refreshed_at, payload: addSyncedLabel(result.payload) });
+    return jsonResponse({ ok: true, refreshed_at: result.refreshed_at, payload: formatSyncedPayload(result.payload) });
   }
 
   if (request.method === "GET" && url.pathname === "/health") {
@@ -94,7 +94,7 @@ export async function handleRequest(
   }
 
   if (request.method === "GET" && url.pathname === "/status") {
-    if (!hasBearerToken(request, env.REFRESH_TOKEN)) {
+    if (!(await hasBearerToken(request, env.REFRESH_TOKEN))) {
       return jsonResponse({ error: "Unauthorized" }, 401);
     }
     return readCalendarStatus(env, true);
@@ -115,7 +115,7 @@ export async function refreshCalendarCache(
     return { ok: true, payload, refreshed_at };
   } catch (error) {
     const safeError = sanitizeError(error);
-    console.error(`Calendar refresh failed: ${safeError}`);
+    console.error(JSON.stringify({ message: "calendar refresh failed", error: safeError }));
     const existing = await tryReadCache(env);
     if (existing?.payload) {
       await tryWriteCache(env, {
@@ -133,24 +133,26 @@ export async function refreshCalendarCache(
 
 async function readCalendarPayload(env: WorkerEnv, refreshFn: RefreshFn): Promise<Response> {
   const cached = await tryReadCache(env);
-  if (cached?.payload && payloadMatchesCurrentConfig(cached.payload, env)) {
-    return jsonResponse(addSyncedLabel(cached.payload));
+  if (
+    cached?.payload &&
+    payloadMatchesCurrentConfig(cached.payload, env) &&
+    !isCacheStale(cached) &&
+    !payloadHasStaleToday(cached.payload)
+  ) {
+    return jsonResponse(formatSyncedPayload(cached.payload));
   }
 
   const refresh = await refreshFn(env);
   if (!refresh.ok) {
-    if (cached?.payload) {
-      return jsonResponse(addSyncedLabel(cached.payload));
-    }
     return jsonResponse({ error: refresh.error }, refresh.status);
   }
-  return jsonResponse(addSyncedLabel(refresh.payload));
+  return jsonResponse(formatSyncedPayload(refresh.payload));
 }
 
 function payloadMatchesCurrentConfig(payload: CalendarPayload, env: WorkerEnv): boolean {
   const config = buildConfig({}, env);
   return (
-    payload.payload_schema_version === 3 &&
+    payload.payload_schema_version === 4 &&
     payload.source_mode === config.sourceMode &&
     payload.timezone === config.timezone &&
     payload.view_mode === config.viewMode &&
@@ -161,10 +163,43 @@ function payloadMatchesCurrentConfig(payload: CalendarPayload, env: WorkerEnv): 
   );
 }
 
+function isCacheStale(cached: CachedCalendar | undefined, now = DateTime.now()): boolean {
+  const refreshedAt = cached?.refreshed_at ?? cached?.payload?.synced_at;
+  if (!refreshedAt) {
+    return true;
+  }
+  const parsed = DateTime.fromISO(refreshedAt);
+  if (!parsed.isValid) {
+    return true;
+  }
+  return now.diff(parsed, "hours").hours > STALE_AFTER_HOURS;
+}
+
+function payloadHasStaleToday(payload: CalendarPayload, now = DateTime.now()): boolean {
+  if (payload.days.length === 0) {
+    return false;
+  }
+  const todayIso = now.setZone(payload.timezone).toISODate();
+  if (!todayIso) {
+    return false;
+  }
+  if (payload.view_mode !== "work_week" && payload.days[0]?.date !== todayIso) {
+    return true;
+  }
+  const markedToday = payload.days.find((day) => day.is_today);
+  if (markedToday && markedToday.date !== todayIso) {
+    return true;
+  }
+  if (!markedToday && todayIso >= payload.range.start && todayIso <= payload.range.end) {
+    return true;
+  }
+  return false;
+}
+
 async function readCalendarStatus(env: WorkerEnv, includeDetails: boolean): Promise<Response> {
   const cached = await tryReadCache(env);
   const refreshedAt = cached?.refreshed_at ?? cached?.payload?.synced_at;
-  const stale = refreshedAt ? DateTime.now().diff(DateTime.fromISO(refreshedAt), "hours").hours > 2 : true;
+  const stale = isCacheStale(cached) || (cached?.payload ? payloadHasStaleToday(cached.payload) : false);
 
   return jsonResponse({
     ok: Boolean(cached?.payload) && !stale,
@@ -181,13 +216,6 @@ async function readCalendarStatus(env: WorkerEnv, includeDetails: boolean): Prom
         }
       : {}),
   });
-}
-
-async function refreshCalendarCacheOnce(env: WorkerEnv): Promise<RefreshResult> {
-  refreshInFlight ??= refreshCalendarCache(env).finally(() => {
-    refreshInFlight = undefined;
-  });
-  return refreshInFlight;
 }
 
 async function readCache(env: WorkerEnv): Promise<CachedCalendar | undefined> {
@@ -214,26 +242,37 @@ async function tryWriteCache(env: WorkerEnv, cache: CachedCalendar): Promise<voi
   }
 }
 
-function addSyncedLabel(payload: CalendarPayload, now = DateTime.now().setZone(payload.timezone)): CalendarPayload {
-  const syncedAt = DateTime.fromISO(payload.synced_at, { zone: "utc" });
-  const minutes = Math.max(0, Math.floor(now.diff(syncedAt, "minutes").minutes));
+function formatSyncedPayload(payload: CalendarPayload): CalendarPayload {
+  const syncedAt = DateTime.fromISO(payload.synced_at, { zone: "utc" }).setZone(payload.timezone);
+  const syncedLabel = syncedAt.isValid ? syncedAt.setLocale("en-US").toFormat("ccc h:mm a") : payload.synced_label;
   return {
     ...payload,
-    synced_ago_minutes: minutes,
-    synced_label: minutes === 0 ? "just now" : `${minutes} min ago`,
+    synced_ago_minutes: 0,
+    synced_label: syncedLabel,
   };
 }
 
-function hasBearerToken(request: Request, expectedToken: string | undefined): boolean {
+async function hasBearerToken(request: Request, expectedToken: string | undefined): Promise<boolean> {
   if (!expectedToken) {
     return false;
   }
   const header = request.headers.get("authorization") ?? "";
   const [scheme, token, extra] = header.trim().split(/\s+/);
-  if (extra) {
+  if (extra || !token || scheme?.toLowerCase() !== "bearer") {
     return false;
   }
-  return scheme?.toLowerCase() === "bearer" && token === expectedToken;
+  const encoder = new TextEncoder();
+  const [providedHash, expectedHash] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(token)),
+    crypto.subtle.digest("SHA-256", encoder.encode(expectedToken)),
+  ]);
+  const a = new Uint8Array(providedHash);
+  const b = new Uint8Array(expectedHash);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < a.length && i < b.length; i++) {
+    diff |= a[i]! ^ b[i]!;
+  }
+  return diff === 0;
 }
 
 async function postTrmnlWebhook(env: WorkerEnv, payload: CalendarPayload): Promise<CacheError | undefined> {
@@ -257,7 +296,7 @@ async function postTrmnlWebhook(env: WorkerEnv, payload: CalendarPayload): Promi
     return undefined;
   } catch (error) {
     const message = sanitizeError(error);
-    console.warn(`Optional TRMNL webhook push failed: ${message}`);
+    console.warn(JSON.stringify({ message: "optional TRMNL webhook push failed", error: message }));
     return { message, at: new Date().toISOString() };
   }
 }

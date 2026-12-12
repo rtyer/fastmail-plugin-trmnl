@@ -1,18 +1,18 @@
-# Fastmail TRMNL Week Grid
+# Fastmail TRMNL Calendar
 
-A small TypeScript backend plus TRMNL Liquid template for showing Fastmail calendars in a single Google-Calendar-style week grid.
+A small TypeScript backend (Cloudflare Workers or Node/Docker) plus responsive TRMNL Liquid templates for displaying Fastmail calendars across **TRMNL X** (`1872×1404` 4-bit grayscale) and **TRMNL OG** (`800×480` 1-bit/2-bit) in Full, Half Horizontal, Half Vertical, and Quadrant layouts.
 
 The preferred source is Fastmail CalDAV: one Fastmail username plus an app-specific password discovers all calendars automatically. Published ICS URLs are still supported as a fallback, but they often work like bearer tokens. Treat all calendar URLs and app passwords as secrets.
 
 ## Features
 
-- Discovers and fetches Fastmail calendars via CalDAV.
-- Keeps published ICS URL support as a fallback mode.
-- Parses `VEVENT`, timed events, all-day events, multi-day events, recurrence rules, EXDATE/RECURRENCE-ID overrides, timezones, duplicate UIDs, and cancelled events.
-- Normalizes events into TRMNL-friendly JSON.
-- Supports `rolling_week`, `five_day`, `work_week`, and `three_day` layouts.
-- Clips timed events to configurable grid hours and lays overlapping events side-by-side.
-- Includes grayscale-friendly TRMNL Liquid/HTML/CSS in [trmnl/week-grid.liquid](trmnl/week-grid.liquid).
+- Discovers and fetches Fastmail calendars via CalDAV (with published ICS URL fallback).
+- Parses `VEVENT`, timed events, all-day events, multi-day events, recurrence rules, EXDATE/RECURRENCE-ID overrides, timezones, cancelled events, and fault-isolates malformed `VEVENT` entries so one bad invite cannot break the whole sync.
+- Deduplicates events both by `UID` and by matching title + date/time across subscribed feeds.
+- Normalizes events into TRMNL-friendly JSON with deterministic sync timestamps (`Sat 11:45 AM`) so unchanged payloads do not trigger redundant e-ink renders.
+- Self-heals stale KV caches (>2 hours old or after midnight day rollover) on poll and returns 5xx if live refresh also fails so TRMNL health alerts work reliably.
+- Supports `five_day`, `rolling_week`, `work_week`, `three_day`, and `agenda` views, clipping timed events to configurable grid hours and laying overlapping events side-by-side.
+- Includes responsive, bit-depth-aware TRMNL Liquid templates for all four layout sizes ([Full](trmnl/fastmail-calendar-x.liquid), [Half Horizontal](trmnl/half-horizontal-x.liquid), [Half Vertical](trmnl/daily-agenda-half-x.liquid), and [Quadrant](trmnl/quadrant-x.liquid)).
 
 ## Configuration
 
@@ -34,7 +34,7 @@ Set these environment variables on the backend:
 | `END_HOUR` | `21` | Last hour boundary shown in timed grid. |
 | `SHOW_CALENDAR_NAMES` | `true` | Include calendar labels in event blocks. |
 | `FREE_BUSY_ONLY` | `false` | Replace event titles with `Busy`. |
-| `FETCH_TIMEOUT_MS` | `10000` | Per-feed fetch timeout. |
+| `FETCH_TIMEOUT_MS` | `20000` | CalDAV / per-feed fetch timeout. |
 | `PORT` | `3000` | HTTP port. |
 
 The same options can be passed as lowercase query parameters for local testing, for example `?view_mode=three_day&start_hour=7`. Avoid putting real ICS URLs or passwords in query strings for production deployments because URLs are commonly logged by proxies and hosting platforms.
@@ -102,7 +102,7 @@ binding = "CALENDAR_CACHE"
 id = "your-kv-namespace-id"
 ```
 
-The checked-in `wrangler.toml` intentionally contains a placeholder id; `npm run deploy:worker` will not work until that value is replaced.
+Replace the `CALENDAR_CACHE` `id` in [wrangler.toml](wrangler.toml) with your own KV namespace ID before deploying to your Cloudflare account.
 
 For local Worker development, you can copy the example vars file:
 
@@ -192,7 +192,7 @@ GET  /health
 GET  /status
 ```
 
-`GET /events` and `GET /calendar` return the cached TRMNL JSON. If the cache is missing, the Worker attempts one synchronous refresh. `POST /refresh` performs a manual refresh. `GET /health` returns public cache freshness metadata without error details. `GET /status` requires `REFRESH_TOKEN` and includes sanitized diagnostic details. The scheduled cron in [wrangler.toml](wrangler.toml) refreshes KV every 30 minutes.
+`GET /events` and `GET /calendar` return the cached TRMNL JSON when fresh (≤2 hours old and matching the current calendar day and configuration). When the cache is missing, older than 2 hours, or from a previous day, the Worker attempts a synchronous refresh and returns `502`/`503` if that refresh fails—allowing TRMNL health notifications to alert on persistent upstream failures instead of displaying stale dates. `POST /refresh` performs a manual refresh. `GET /health` returns public cache freshness metadata without error details. `GET /status` requires `REFRESH_TOKEN` and includes sanitized diagnostic details. The scheduled cron in [wrangler.toml](wrangler.toml) refreshes KV every 30 minutes.
 
 ### 5. TRMNL Setup
 
@@ -219,8 +219,10 @@ Paste one of the TRMNL templates into the plugin markup editor and click **Force
 - [trmnl/week-grid.liquid](trmnl/week-grid.liquid): compact week grid for the original TRMNL.
 - [trmnl/week-grid-x.liquid](trmnl/week-grid-x.liquid): 5-day grid tuned for TRMNL X.
 - [trmnl/five-day-list-x.liquid](trmnl/five-day-list-x.liquid): TRMNL-framework-style 5-day list/columns view.
-- [trmnl/fastmail-calendar-x.liquid](trmnl/fastmail-calendar-x.liquid): 4-bit grayscale Fastmail Calendar-style TRMNL X template with Default Agenda, Week Columns, and Week Grid visual modes.
-- [trmnl/daily-agenda-half-x.liquid](trmnl/daily-agenda-half-x.liquid): 4-bit grayscale split-screen/50% TRMNL X daily agenda showing today only.
+- [trmnl/fastmail-calendar-x.liquid](trmnl/fastmail-calendar-x.liquid): responsive Full layout tuned for primary 4-bit TRMNL X (`1872×1404`) and secondary TRMNL OG (`800×480`), supporting Default Agenda, Week Columns, and Week Grid visual modes.
+- [trmnl/half-horizontal-x.liquid](trmnl/half-horizontal-x.liquid): responsive Half Horizontal (`50%` top/bottom split) two-day agenda (`Today` + `Tomorrow`).
+- [trmnl/daily-agenda-half-x.liquid](trmnl/daily-agenda-half-x.liquid): responsive Half Vertical (`50%` left/right split) daily agenda showing today only.
+- [trmnl/quadrant-x.liquid](trmnl/quadrant-x.liquid): responsive Quadrant (`25%`) compact today card.
 
 Optional: paste [trmnl/form-fields.yml](trmnl/form-fields.yml) into Form Fields to choose a visual mode from TRMNL.
 
@@ -249,8 +251,10 @@ The `/events` and `/calendar` endpoints return:
 
 ```json
 {
-  "synced_at": "2026-06-05T18:00:00Z",
-  "synced_label": "just now",
+  "payload_schema_version": 4,
+  "synced_at": "2026-12-12T18:30:00Z",
+  "synced_label": "Sat 11:30 AM",
+  "synced_ago_minutes": 0,
   "source_mode": "caldav",
   "timezone": "America/Denver",
   "view_mode": "five_day",
@@ -258,10 +262,12 @@ The `/events` and `/calendar` endpoints return:
   "end_hour": 21,
   "show_calendar_names": true,
   "free_busy_only": false,
+  "day_count": 5,
   "range": {
-    "start": "2026-06-05",
-    "end": "2026-06-11"
+    "start": "2026-12-12",
+    "end": "2026-12-16"
   },
+  "hours": [],
   "days": []
 }
 ```

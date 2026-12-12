@@ -84,7 +84,7 @@ export function buildCalendarPayloadFromIcs(
     parseFeed(feed, config, range.start.minus({ days: 1 }), rangeEndExclusive.plus({ days: 1 })),
   );
 
-  const dedupedEvents = dedupeEvents(rawEvents);
+  const dedupedEvents = dedupeEvents(rawEvents, config);
   for (const event of dedupedEvents) {
     placeEvent(event, days, config);
   }
@@ -94,9 +94,9 @@ export function buildCalendarPayloadFromIcs(
   }
 
   return {
-    payload_schema_version: 3,
+    payload_schema_version: 4,
     synced_at: zonedNow.toUTC().toISO({ suppressMilliseconds: true }) ?? zonedNow.toUTC().toISO() ?? "",
-    synced_label: "just now",
+    synced_label: zonedNow.setLocale("en-US").toFormat("ccc h:mm a"),
     synced_ago_minutes: 0,
     source_mode: config.sourceMode,
     timezone: config.timezone,
@@ -158,38 +158,62 @@ function makeHours(config: CalendarConfig): HourMarker[] {
 }
 
 function parseFeed(feed: IcsFeed, config: CalendarConfig, from: DateTime, to: DateTime): RawEvent[] {
-  const parsed = ical.sync.parseICS(feed.ics);
+  let parsed: ReturnType<typeof ical.sync.parseICS>;
+  try {
+    parsed = ical.sync.parseICS(feed.ics);
+  } catch (error) {
+    console.warn(
+      JSON.stringify({
+        message: "skipping unparseable ICS feed",
+        calendar: feed.name,
+        error: error instanceof Error ? error.message.slice(0, 160) : "Unknown parse error",
+      }),
+    );
+    return [];
+  }
+
   const events = Object.values(parsed).filter(isVEvent);
   const rawEvents: RawEvent[] = [];
 
   for (const event of events) {
-    if (event.recurrenceid || event.status === "CANCELLED") {
+    if (event.recurrenceid || event.status === "CANCELLED" || !(event.start instanceof Date)) {
       continue;
     }
 
-    // node-ical attaches timezone metadata as a non-writable property. Its
-    // recurrence expander later assigns that metadata back onto override
-    // DTSTART values. That assignment is ignored in non-strict Node runtimes,
-    // but throws in Cloudflare Workers' strict bundle when target and source
-    // are the same Date. Make the parser-owned metadata writable before
-    // expansion; the timestamp itself is unchanged.
-    makeEventDateMetadataWritable(event);
+    try {
+      // node-ical attaches timezone metadata as a non-writable property. Its
+      // recurrence expander later assigns that metadata back onto override
+      // DTSTART values. That assignment is ignored in non-strict Node runtimes,
+      // but throws in Cloudflare Workers' strict bundle when target and source
+      // are the same Date. Make the parser-owned metadata writable before
+      // expansion; the timestamp itself is unchanged.
+      makeEventDateMetadataWritable(event);
 
-    const instances = event.rrule
-      ? ical.expandRecurringEvent(event, {
-          from: from.toJSDate(),
-          to: to.toJSDate(),
-          includeOverrides: true,
-          excludeExdates: true,
-          expandOngoing: true,
-        })
-      : [instanceFromEvent(event)];
+      const instances = event.rrule
+        ? ical.expandRecurringEvent(event, {
+            from: from.toJSDate(),
+            to: to.toJSDate(),
+            includeOverrides: true,
+            excludeExdates: true,
+            expandOngoing: true,
+          })
+        : [instanceFromEvent(event)];
 
-    for (const instance of instances) {
-      if (instance.event.status === "CANCELLED") {
-        continue;
+      for (const instance of instances) {
+        if (instance.event.status === "CANCELLED" || !(instance.start instanceof Date)) {
+          continue;
+        }
+        rawEvents.push(normalizeInstance(instance, feed.name, config));
       }
-      rawEvents.push(normalizeInstance(instance, feed.name, config));
+    } catch (error) {
+      console.warn(
+        JSON.stringify({
+          message: "skipping malformed calendar event",
+          calendar: feed.name,
+          uid: typeof event.uid === "string" ? event.uid.slice(0, 80) : undefined,
+          error: error instanceof Error ? error.message.slice(0, 160) : "Unknown event error",
+        }),
+      );
     }
   }
 
@@ -286,19 +310,25 @@ function stringValue(value: ParameterValue | undefined): string {
   return value.val ?? "";
 }
 
-function dedupeEvents(events: RawEvent[]): RawEvent[] {
-  const seen = new Set<string>();
+function dedupeEvents(events: RawEvent[], config: CalendarConfig): RawEvent[] {
+  const seenUids = new Set<string>();
+  const seenContent = new Set<string>();
   const deduped: RawEvent[] = [];
   for (const event of events) {
-    const key = [
-      event.uid,
-      event.allDay ? event.start.toISODate() : event.start.toUTC().toISO(),
-      event.allDay ? event.end.toISODate() : event.end.toUTC().toISO(),
-    ].join("|");
-    if (seen.has(key)) {
+    const startKey = event.allDay ? event.start.toISODate() : event.start.toUTC().toISO();
+    const endKey = event.allDay ? event.end.toISODate() : event.end.toUTC().toISO();
+    const uidKey = [event.uid, startKey, endKey].join("|");
+    const contentKey = config.freeBusyOnly
+      ? undefined
+      : [event.title.trim().toLowerCase(), String(event.allDay), startKey, endKey].join("|");
+
+    if (seenUids.has(uidKey) || (contentKey && seenContent.has(contentKey))) {
       continue;
     }
-    seen.add(key);
+    seenUids.add(uidKey);
+    if (contentKey) {
+      seenContent.add(contentKey);
+    }
     deduped.push(event);
   }
   return deduped;

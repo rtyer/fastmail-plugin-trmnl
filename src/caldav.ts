@@ -32,7 +32,7 @@ export async function fetchCalDavIcsFeeds(
       fetchOptions: { signal: controller.signal },
     });
 
-    return fetchCalDavIcsFeedsWithClient(client, config, rangeStart, rangeEndExclusive);
+    return await fetchCalDavIcsFeedsWithClient(client, config, rangeStart, rangeEndExclusive);
   } finally {
     clearTimeout(timeout);
   }

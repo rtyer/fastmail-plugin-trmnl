@@ -81,6 +81,6 @@ export function buildConfig(query: Record<string, unknown> = {}, env: ConfigEnv 
     endHour,
     showCalendarNames: readBool(query.show_calendar_names ?? env.SHOW_CALENDAR_NAMES, true),
     freeBusyOnly: readBool(query.free_busy_only ?? env.FREE_BUSY_ONLY, false),
-    fetchTimeoutMs: readNumber(query.fetch_timeout_ms ?? env.FETCH_TIMEOUT_MS, 10000),
+    fetchTimeoutMs: readNumber(query.fetch_timeout_ms ?? env.FETCH_TIMEOUT_MS, 20000),
   };
 }
